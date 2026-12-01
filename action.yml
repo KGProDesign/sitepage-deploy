@@ -1,0 +1,88 @@
+name: SitePage deploy
+description: Deploy a static site to SitePage. Drafts on pull requests with a preview link, publish on the default branch.
+author: KG ProDesign LLC
+branding:
+  icon: upload-cloud
+  color: gray-dark
+
+inputs:
+  token:
+    description: A SitePage deploy token for the site, from a repository secret (for example secrets.SITEPAGE_TOKEN).
+    required: true
+  site:
+    description: Site name. Runs `kgp-site link --site SITE` first. Leave empty to use the site line in kgp.toml.
+    required: false
+    default: ""
+  dir:
+    description: Folder to deploy, instead of the publish folder in kgp.toml.
+    required: false
+    default: ""
+  publish:
+    description: '"true" publishes (deploy --prod) on a push to the default branch. Every other event deploys a draft.'
+    required: false
+    default: "false"
+  message:
+    description: Note stored with the release.
+    required: false
+    default: ""
+  build:
+    description: '"false" skips the build command in kgp.toml (deploy --no-build).'
+    required: false
+    default: "true"
+  cli-version:
+    description: Exact version of @kgprodesign/site-cli to run (x.y.z).
+    required: false
+    default: "1.3.0"
+  comment:
+    description: '"true" keeps one pull request comment per site with the preview link up to date.'
+    required: false
+    default: "true"
+  github-token:
+    description: Token for the pull request comment. Needs the pull-requests write permission.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  release:
+    description: The release id.
+    value: ${{ steps.deploy.outputs.release }}
+  preview_url:
+    description: The draft's preview address (unlisted, not private). Empty for a published release.
+    value: ${{ steps.deploy.outputs.preview_url }}
+  url:
+    description: The live site address.
+    value: ${{ steps.deploy.outputs.url }}
+  site:
+    description: The site name.
+    value: ${{ steps.deploy.outputs.site }}
+  published:
+    description: '"true" when this run published the release.'
+    value: ${{ steps.deploy.outputs.published }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "22"
+        package-manager-cache: false
+    - id: deploy
+      shell: bash
+      env:
+        SITEPAGE_TOKEN: ${{ inputs.token }}
+        INPUT_SITE: ${{ inputs.site }}
+        INPUT_DIR: ${{ inputs.dir }}
+        INPUT_PUBLISH: ${{ inputs.publish }}
+        INPUT_MESSAGE: ${{ inputs.message }}
+        INPUT_BUILD: ${{ inputs.build }}
+        CLI_VERSION: ${{ inputs.cli-version }}
+      run: bash "$GITHUB_ACTION_PATH/deploy.sh"
+    - if: github.event_name == 'pull_request' && inputs.comment == 'true' && steps.deploy.outputs.preview_url != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        RELEASE: ${{ steps.deploy.outputs.release }}
+        SITE: ${{ steps.deploy.outputs.site }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: bash "$GITHUB_ACTION_PATH/comment.sh"

@@ -1,0 +1,35 @@
+# Deploy to SitePage: a draft with a preview link on every pull request, published on each push to main.
+# Save as .github/workflows/sitepage.yml and add the repository secret SITEPAGE_TOKEN (a deploy token for the site,
+# created in the SitePage console). Guide: https://docs.sitepage.app/guides/ci/
+name: SitePage
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: sitepage-${{ github.ref }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install dependencies
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci
+      - uses: KGProDesign/sitepage-deploy@v1
+        with:
+          token: ${{ secrets.SITEPAGE_TOKEN }}
+          publish: true
